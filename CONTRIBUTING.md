@@ -51,4 +51,17 @@ docker build .
 
 ## Releasing
 
-Releases are cut by maintainers by pushing a version tag such as `v1.2.3`, which starts the `Release` workflow. To re-run a release, start the workflow by hand and choose the tag, not a branch, under "Use workflow from". The workflow re-runs the tests, builds the multi-architecture image and scans it, and only then tags and attests the image, publishes the Helm chart to `oci://ghcr.io/artefactflow/charts` at the same version, and creates the GitHub release with the image SBOMs attached.
+A release is cut from `main`, by a maintainer, with the **Cut release** workflow. Nobody pushes a release tag by hand: the repository refuses a `v*` tag from anyone but the release path, organisation owners included, so that a stolen personal token cannot publish a release.
+
+### How to release
+
+1. **Make sure `main` holds what you want to release.** Every change reaches `main` through a pull request with passing checks. Nothing in the repository carries the version: the workflow sets the image tag, the chart version and its `appVersion` from the tag.
+2. **Cut the release.** On GitHub, open **Actions**, choose **Cut release**, then **Run workflow**. Leave **Use workflow from** on `main`, enter the version without the `v` (`1.2.3`, or `1.2.3-rc.1` for a pre-release), and run it.
+3. **Watch the Release workflow.** Cut release checks the version, tags the head of `main` as `v1.2.3` and pushes the tag; that starts **Release**. Release re-runs the tests, builds the multi-architecture image and scans it, and only then tags and attests the image, publishes the Helm chart to `oci://ghcr.io/artefactflow/charts` at the same version, and creates the GitHub release with the image SBOMs attached.
+4. **Check the result.** The release is on the **Releases** page with its SBOMs attached, and the chart version is in `oci://ghcr.io/artefactflow/charts`.
+
+If Cut release fails, nothing has been tagged: fix the cause on `main` and run it again. If Release fails after the tag exists, fix the cause and re-run Release: start it by hand and choose the tag, not a branch, under "Use workflow from". A release tag is never moved or deleted, so a broken release is replaced by the next version, never repaired in place.
+
+### Who can release
+
+Anyone with write access to the repository can start Cut release, and it only ever tags the head of `main`. The workflow pushes with the repository's release deploy key, which is a secret of the environment `release`: only `main` and `v*` tags can use it, so a copy of the workflow edited on a branch cannot. The key, the environment and the rulesets are managed in the organisation's infrastructure code, not in this repository.

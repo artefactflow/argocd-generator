@@ -17,8 +17,9 @@ name: Release
 # by name, and no chart points at it. Only then is it tagged and attested, the
 # chart published, and a GitHub release created with the SBOMs.
 #
-# Pushing a release tag (v1.2.3, or a pre-release such as v1.2.3-rc.1) starts
-# this workflow. To re-run a release, start it by hand and choose the tag (not
+# The Cut release workflow pushes a release tag (v1.2.3, or a pre-release such
+# as v1.2.3-rc.1), which starts this workflow; nobody else can create one
+# (repository ruleset `release path`). To re-run a release, start it by hand and choose the tag (not
 # a branch) under "Use workflow from".
 on:
   push:

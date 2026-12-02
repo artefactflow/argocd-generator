@@ -1,0 +1,69 @@
+name: Cut release
+
+# Creates a release tag (v1.2.3, or a pre-release such as v1.2.3-rc.1) on the head of main and pushes it, which starts the Release workflow. This is the only way to create a v* tag: the repository's `release path` ruleset refuses a tag pushed by anyone else, organisation owners included, and only this repository's deploy key may push one. The key is a secret of the environment `release`, which only main and v* tags can use, so a copy of this workflow edited on a branch cannot read it. How to release: CONTRIBUTING.md, "Releasing".
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, without the v (for example 1.2.3 or 1.2.3-rc.1)
+        required: true
+        type: string
+
+# Two runs at once could both pass the "does the tag exist" check.
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Tag main
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      # A branch cannot reach the environment's secret anyway; this says why the run failed.
+      - name: Refuse anything but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::start this workflow on main (\"Use workflow from: main\"), not on ${GITHUB_REF}"
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      - name: Check the version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          version="${VERSION#v}"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::'$VERSION' is not a SemVer version (for example 1.2.3 or 1.2.3-rc.1)"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::tag v$version already exists; a release tag is never moved or reused"
+            exit 1
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Tag and push
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG (cut by $ACTOR)"
+          git push origin "refs/tags/$TAG"
+          {
+            echo "### Tagged $TAG"
+            echo ""
+            echo "On \`$(git rev-parse --short HEAD)\` (head of main). The Release workflow is starting for it."
+          } >> "$GITHUB_STEP_SUMMARY"
