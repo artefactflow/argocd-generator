@@ -93,7 +93,7 @@ type HelmParameter struct {
 //
 // Three things remove a component from the list, and all three are reported rather than applied silently: its CycloneDX type is not selected, it carries no deployment configuration at all (inventory, not a deployment), or another component claimed it and is therefore the deployment root. Nothing else drops a component: an unrenderable one is an error.
 //
-// It fails rather than emitting something it cannot render correctly: a component the API returned unresolved, an unusable destination namespace (see resolveNamespace), or the same component deployed twice to one environment with conflicting configuration. All follow the rule the rest of the generator keeps: a wrong Application is worse than no answer, because a wrong answer deploys.
+// It fails rather than emitting something it cannot render correctly: a component the API returned unresolved, an unusable destination namespace (see resolveNamespace), the same component deployed twice to one environment with conflicting configuration, or a claimed component live at more than one version (see claimedVersionConflict). All follow the rule the rest of the generator keeps: a wrong Application is worse than no answer, because a wrong answer deploys.
 func Versions(cfg Config, versions ...*sbom.Version) ([]Param, []Notice, error) {
 	cfg = cfg.withDefaults()
 	typeSet := map[string]bool{}
@@ -141,6 +141,9 @@ func Versions(cfg Config, versions ...*sbom.Version) ([]Param, []Notice, error) 
 	if !cfg.DisableFold {
 		var err error
 		if claims, err = claimsOf(cfg, candidates); err != nil {
+			return nil, nil, err
+		}
+		if err := claimedVersionConflict(candidates, claims); err != nil {
 			return nil, nil, err
 		}
 		// Advisories about claims that should exist and do not. Nothing is excluded by either, but a chart that fails to claim its image deploys twice, and that outcome would otherwise arrive with no mention anywhere.
