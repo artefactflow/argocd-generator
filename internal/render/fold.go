@@ -112,6 +112,42 @@ func claimsOf(cfg Config, components []sbom.Component) (map[string][]string, err
 	return claims, nil
 }
 
+// claimedVersionConflict rejects a claimed component that is live in the environment at more than one version.
+//
+// A claim names its target without a version, so every copy of the claimed component across the environment's SBOMs matches it, and the claimer takes its image tag from one of them. When those copies agree that is harmless. When they disagree (a cluster bill pinning 1.4.2 while a product bill pins 1.5.0) the tag would be whichever SBOM happened to be read last, so the chart could roll out an image version its own bill never pinned. The copies are folded rather than rendered, so the duplicate check in Versions never sees them; this is the same rule applied before the fold.
+func claimedVersionConflict(candidates []sbom.Component, claims map[string][]string) error {
+	versions := map[string]map[string]bool{}
+	names := map[string]string{}
+	for _, c := range candidates {
+		key := claimKey(c.PURL)
+		if key == "" || len(claims[key]) == 0 {
+			continue
+		}
+		if versions[key] == nil {
+			versions[key] = map[string]bool{}
+			names[key] = c.Name
+		}
+		versions[key][c.Version] = true
+	}
+	keys := make([]string, 0, len(versions))
+	for k := range versions {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if len(versions[k]) < 2 {
+			continue
+		}
+		vs := make([]string, 0, len(versions[k]))
+		for v := range versions[k] {
+			vs = append(vs, v)
+		}
+		sort.Strings(vs)
+		return fmt.Errorf("component %q is deployed to this environment at more than one version (%s) and is claimed by %s, so its image tag would depend on which SBOM was read last; resolve it in ArtefactFlow so every SBOM pins one version, or restrict the generator to a single SBOM", names[k], strings.Join(vs, ", "), strings.Join(claims[k], ", "))
+	}
+	return nil
+}
+
 // suspectedPairs finds chart/image pairs that nobody linked.
 //
 // The exclusion report explains what was removed. The opposite failure is quieter: a chart that should claim an image but does not removes nothing, so nothing is reported, and both components deploy: exactly the double deployment the claim exists to prevent. This is the only remaining way for that outcome to arrive without a word.

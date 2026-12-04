@@ -324,6 +324,64 @@ func TestVersions_RejectsConflictingDuplicates(t *testing.T) {
 	}
 }
 
+// A claimed image is folded, not rendered, so the duplicate check above never sees two versions of it. The claim names the image without a version, so with a cluster bill pinning 1.4.2 beside its chart and a product bill pinning 1.5.0, the chart's image_tag used to be whichever SBOM was read last: a chart rolling out an image its own bill never pinned, with nothing said.
+func TestVersions_RejectsClaimedImageAtTwoVersions(t *testing.T) {
+	chart := sbom.Component{
+		Type: "application", Name: "checkout-service-chart", ArtefactID: "chart", Group: "payments",
+		Version: "1.4.2", PURL: "pkg:helm/acme/checkout-service-chart",
+		Properties: []sbom.Property{
+			{Name: "deploys-image", Value: "pkg:docker/acme/checkout-service"},
+			{Name: "argocd_chart", Value: "checkout-service"},
+		},
+	}
+	image := func(version string) sbom.Component {
+		return sbom.Component{
+			Type: "application", Name: "checkout-service", ArtefactID: "image", Group: "payments",
+			Version: version, PURL: "pkg:docker/acme/checkout-service",
+			Properties: []sbom.Property{{Name: "argocd_path", Value: "apps/checkout-service"}},
+		}
+	}
+	cluster := &sbom.Version{Components: []sbom.Component{chart, image("1.4.2")}}
+	product := &sbom.Version{Components: []sbom.Component{image("1.5.0")}}
+
+	// Both orders, because the defect was that the answer depended on the order.
+	for _, order := range [][]*sbom.Version{{cluster, product}, {product, cluster}} {
+		_, _, err := Versions(Defaults(), order...)
+		if err == nil {
+			t.Fatal("a claimed image live at two versions must fail, not take its tag from whichever SBOM came last")
+		}
+		for _, want := range []string{"checkout-service", "1.4.2", "1.5.0", "checkout-service-chart"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %v", want, err)
+			}
+		}
+	}
+}
+
+// The same image at the same version in several bills is the common case (a service that is part of a product bill and the cluster bill) and must keep folding without complaint.
+func TestVersions_ClaimedImageSharedAtOneVersion(t *testing.T) {
+	chart := sbom.Component{
+		Type: "application", Name: "billing-worker-chart", ArtefactID: "chart", Group: "payments",
+		Version: "0.9.1", PURL: "pkg:helm/acme/billing-worker-chart",
+		Properties: []sbom.Property{
+			{Name: "deploys-image", Value: "pkg:docker/acme/billing-worker"},
+			{Name: "argocd_chart", Value: "billing-worker"},
+		},
+	}
+	image := sbom.Component{
+		Type: "application", Name: "billing-worker", ArtefactID: "image", Group: "payments",
+		Version: "0.9.1", PURL: "pkg:docker/acme/billing-worker",
+		Properties: []sbom.Property{{Name: "argocd_path", Value: "apps/billing-worker"}},
+	}
+	got := mustRender(t, Defaults(),
+		&sbom.Version{Components: []sbom.Component{chart, image}},
+		&sbom.Version{Components: []sbom.Component{image}},
+	)
+	if len(got) != 1 || got[0]["image_tag"] != "0.9.1" {
+		t.Fatalf("one chart with its image at 0.9.1 expected, got %+v", got)
+	}
+}
+
 // A Helm chart and the image it deploys are one workload described from two angles. Rendering both makes two Applications fight over the same resources, so the claimer is the deployment root and the claimed component folds into it.
 func TestVersions_FoldsClaimedComponent(t *testing.T) {
 	v := &sbom.Version{Components: []sbom.Component{

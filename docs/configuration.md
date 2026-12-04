@@ -85,6 +85,15 @@ with conflicting configuration (image_tag: 1.5.0 vs 1.6.0); resolve it in Artefa
 or restrict the generator to a single SBOM
 ```
 
+The same holds for a component claimed with `deploys-image`, even though it is folded into its claimer rather than rendered. The claim names the image without a version, so if a cluster bill pins `checkout-service` 1.4.2 beside its chart while a product bill in the same environment pins 1.5.0, the chart cannot know which tag to deploy, and it fails:
+
+```
+component "checkout-service" is deployed to this environment at more than one version
+(1.4.2, 1.5.0) and is claimed by checkout-service-chart, so its image tag would depend on
+which SBOM was read last; resolve it in ArtefactFlow so every SBOM pins one version,
+or restrict the generator to a single SBOM
+```
+
 Silently picking one would deploy a version nobody asked for. Restricting the generator to a single SBOM is the escape hatch when the overlap is intentional: set `sbomName` alongside `environment` in the plugin generator's input parameters.
 
 The CLI has no equivalent narrowing today. `--sbom` is a **separate mode** requiring `--version` (`generate --sbom acme-storefront-bom --version 1.3.0`), which renders that one version and never consults the environment; combined with `--environment` it is ignored rather than applied. To preview a single SBOM, use the `--sbom`/`--version` pair.
