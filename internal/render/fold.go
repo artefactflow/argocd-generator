@@ -37,6 +37,8 @@ const (
 	ReasonUnclaimedPair = "unclaimed-pair"
 	// ReasonClaimPropertyTypo: a property is spelled almost like the claim property, so it is being silently ignored. Advisory.
 	ReasonClaimPropertyTypo = "claim-property-typo"
+	// ReasonPlatformSBOM: the SBOM describes the platform the environment runs on (its subject has the CycloneDX type `platform`), so none of its components is an Application, whatever properties they carry and whatever Config.DeployUnconfigured says. One notice per SBOM, naming it; Detail says how many components were left out.
+	ReasonPlatformSBOM = "platform-sbom"
 )
 
 func (n Notice) String() string {

@@ -147,6 +147,7 @@ Exclusions, where the component is not in the returned set:
 | `folded-into` | Another component claimed this one; the detail names the claimer(s). |
 | `no-deployment-config` | No `argocd_*` property at all: inventory, not a deployment. |
 | `component-type` | The CycloneDX type is not in `--component-types`. |
+| `platform-sbom` | The whole SBOM describes the platform the environment runs on (its subject has the CycloneDX type `platform`): an operating system, Kubernetes, a container runtime or hosts. None of its components is rendered, whatever properties they carry and with `--deploy-unconfigured` too. One notice per SBOM, naming it, with the number of components left out. |
 
 Advisories, where the component still renders:
 
