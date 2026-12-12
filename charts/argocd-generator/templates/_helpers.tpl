@@ -96,3 +96,16 @@ cannot start or cannot be reached.
 {{- fail "argocd-generator: artefactflow.apiUrl is required" -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+The ApplicationSets to observe, as name=environment pairs: every enabled entry.
+*/}}
+{{- define "argocd-generator.observedSets" -}}
+{{- $pairs := list -}}
+{{- range .Values.applicationSets -}}
+{{- if ne .enabled false -}}
+{{- $pairs = append $pairs (printf "%s=%s" .name .environment) -}}
+{{- end -}}
+{{- end -}}
+{{- join "," $pairs -}}
+{{- end -}}

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -182,5 +184,37 @@ func TestNew_Validation(t *testing.T) {
 	}
 	if _, err := New("http://x", testClientID, ""); err == nil {
 		t.Error("expected error for empty client secret")
+	}
+}
+
+func TestReportObservation_PostsToTheEnvironment(t *testing.T) {
+	const envID = "0199149d-ec38-76c3-87d5-d2988b09b3c8"
+	var gotPath, gotBody string
+	srv := httptest.NewServer(withTokenEndpoint(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("method = %s", r.Method)
+		}
+		gotPath = r.URL.Path
+		raw, _ := io.ReadAll(r.Body)
+		gotBody = string(raw)
+		writeJSON(w, `{"compared":true}`)
+	})))
+	defer srv.Close()
+	c := newTestClient(t, srv.URL)
+	err := c.ReportObservation(context.Background(), envID, Observation{
+		Producer: ObservationProducer{Name: "argocd-generator", Version: "1.0.0"}, Application: "checkout",
+		SyncStatus: "synced", HealthStatus: "healthy", Images: []string{"acme/checkout:1.5.0"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/v1/environments/"+envID+"/deployment-observations" {
+		t.Fatalf("path = %s", gotPath)
+	}
+	if !strings.Contains(gotBody, `"images":["acme/checkout:1.5.0"]`) || !strings.Contains(gotBody, `"application":"checkout"`) {
+		t.Fatalf("body = %s", gotBody)
+	}
+	if err := c.ReportObservation(context.Background(), "production", Observation{}); err == nil {
+		t.Fatal("a slug was sent as an environment id")
 	}
 }

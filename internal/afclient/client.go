@@ -188,7 +188,7 @@ func (c *Client) getRaw(ctx context.Context, fullURL string) ([]byte, error) {
 
 // doRaw performs a request and returns the raw 200 body, mapping non-200 statuses to descriptive errors. Transient failures (connection errors, HTTP 429, and 5xx) are retried with exponential backoff and jitter, bounded by the client's retry policy; permanent failures (4xx other than 429) return immediately. The point is resilience to blips, not masking outages: an exhausted retry still fails loudly so the caller keeps its last known-good set rather than pruning.
 //
-// reqBody is held as bytes rather than a reader so each attempt can build a fresh request. Only two calls use this: an idempotent GET, and the POST that mints a token. Replaying that one mints another token and has no other effect, so it is equally safe to retry.
+// reqBody is held as bytes rather than a reader so each attempt can build a fresh request. Three calls use this: an idempotent GET, the POST that mints a token, and the POST of an observation. Replaying the token POST mints another token and has no other effect; replaying an observation reports the same fact twice, which ArtefactFlow treats as one. Both are safe to retry.
 func (c *Client) doRaw(ctx context.Context, method, fullURL string, reqBody []byte) ([]byte, error) {
 	var (
 		lastErr        error
