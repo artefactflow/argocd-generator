@@ -16,7 +16,7 @@ Every interval (`observe.interval`, 5 minutes by default), the plugin reads the 
 }
 ```
 
-The images are Argo CD's own `status.summary.images`: what the live resources run. ArtefactFlow matches each image against the released SBOM versions of your organisation, by digest first and then by repository and tag, and compares the result with the deployments recorded in the environment:
+The images are Argo CD's own `status.summary.images`: what the live resources run. ArtefactFlow matches each image against the released SBOM versions of your organisation, by digest first (the digest an artefact version's purl names when the SBOM version is released) and then by repository and tag, and compares the result with the deployments recorded in the environment:
 
 | Finding | What ArtefactFlow does |
 | --- | --- |
