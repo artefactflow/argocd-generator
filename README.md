@@ -31,6 +31,7 @@ becomes one Argo CD `Application` per component that ArtefactFlow reports as liv
 
 - **[docs/how-it-works.md](docs/how-it-works.md)**: the whole chain walked end to end with real output. Start here.
 - **[docs/configuration.md](docs/configuration.md)**: the `argocd_*` property reference.
+- **[docs/observing.md](docs/observing.md)**: reporting back what the generated Applications actually run, so ArtefactFlow confirms deployments and raises drift.
 - **[docs/deployment-units.md](docs/deployment-units.md)**: which components become Applications, and why not all of them do.
 
 The environment's deployment set is treated as the source of truth for what should be live. If any member SBOM cannot be resolved or fetched, the whole operation fails rather than returning a partial set. A missing Application in a generated set is a failed deployment, so it is surfaced, never silently dropped.
@@ -59,7 +60,7 @@ export ARTEFACTFLOW_API_URL=https://api.artefactflow.app
 argocd-gen generate --environment production
 ```
 
-The client id may also be passed as `--client-id`; the secret is read from the environment only, because a flag value shows up in `ps` output and in shell history. Both are exchanged for a short-lived access token on first use. The service account needs the `sbom:read` and `environment:read` scopes, and team membership granting read access to the relevant groups.
+The client id may also be passed as `--client-id`; the secret is read from the environment only, because a flag value shows up in `ps` output and in shell history. Both are exchanged for a short-lived access token on first use. The service account needs the `sbom:read` and `environment:read` scopes, and team membership granting read access to the relevant groups. To [report what runs](docs/observing.md) it also needs the `observe` permission on each environment.
 
 An already-minted bearer token is deliberately not accepted. It would make it easy to run the generator as a human user, carrying that person's full scope set and breaking when they leave, and the long-running plugin would be holding a credential that expires long before it does.
 

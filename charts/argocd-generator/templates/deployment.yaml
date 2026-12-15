@@ -27,7 +27,8 @@ spec:
         {{- end }}
     spec:
       serviceAccountName: {{ include "argocd-generator.serviceAccountName" . }}
-      automountServiceAccountToken: false
+      # The token is mounted only to read Applications (observe.enabled).
+      automountServiceAccountToken: {{ .Values.observe.enabled }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -91,6 +92,16 @@ spec:
                 secretKeyRef:
                   name: {{ include "argocd-generator.pluginSecretName" . }}
                   key: {{ include "argocd-generator.pluginSecretKey" . }}
+            {{- if .Values.observe.enabled }}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: ARGOCD_OBSERVE_INTERVAL
+              value: {{ .Values.observe.interval | quote }}
+            - name: ARGOCD_OBSERVE_APPLICATIONSETS
+              value: {{ include "argocd-generator.observedSets" . | quote }}
+            {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

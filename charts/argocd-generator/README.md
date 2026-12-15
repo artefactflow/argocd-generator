@@ -121,6 +121,10 @@ plugin:
 | `networkPolicy.controllerSelector` | `app.kubernetes.io/name: argocd-applicationset-controller` | Verify against your install: an unmatched selector silently blocks every reconcile. |
 | `networkPolicy.controllerNamespaceSelector` | `{}` | Needed only when installing outside the controller's namespace. |
 | `networkPolicy.apiEgressCIDRs` | `[]` | Narrow HTTPS egress; empty allows 443 anywhere. |
+| `observe.enabled` | `false` | Report what the generated Applications run, so ArtefactFlow confirms deployments and raises drift ([docs/observing.md](../../docs/observing.md)). Mounts the token, grants `get`/`list` on Applications in the release namespace, and needs the `observe` permission in ArtefactFlow. |
+| `observe.interval` | `5m` | How often to report; keep it well under the environment's "not seen" threshold. |
+| `observe.apiServerEgressCIDRs` | `[]` | Narrow egress to the Kubernetes API; empty allows `observe.apiServerPort` and 443 anywhere. |
+| `observe.apiServerPort` | `6443` | The API server's port behind the `kubernetes` service. |
 | `applicationSets` | one `production` entry | See `values.yaml` for the full shape. |
 | `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | For cases the above do not cover, such as a custom CA bundle. |
 | `serviceAccount`, `podAnnotations`, `podLabels`, `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints` | standard | |

@@ -47,4 +47,20 @@ spec:
       ports:
         - protocol: TCP
           port: 443
+    {{- if .Values.observe.enabled }}
+    # The Kubernetes API, to read Applications (observe.enabled).
+    -
+      {{- with .Values.observe.apiServerEgressCIDRs }}
+      to:
+        {{- range . }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.observe.apiServerPort }}
+        - protocol: TCP
+          port: 443
+    {{- end }}
 {{- end }}

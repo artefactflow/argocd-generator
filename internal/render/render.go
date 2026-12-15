@@ -91,7 +91,7 @@ type HelmParameter struct {
 
 // Versions renders the components of one or more SBOM versions into a flat, deterministically ordered parameter list, together with a notice for every component it left out and every derivation worth knowing about. A component shared by several of the SBOMs is emitted once.
 //
-// Three things remove a component from the list, and all three are reported rather than applied silently: its CycloneDX type is not selected, it carries no deployment configuration at all (inventory, not a deployment), or another component claimed it and is therefore the deployment root. Nothing else drops a component: an unrenderable one is an error.
+// Four things remove a component from the list, and all four are reported rather than applied silently: its SBOM describes the platform the environment runs on (one notice for the whole SBOM), its CycloneDX type is not selected, it carries no deployment configuration at all (inventory, not a deployment), or another component claimed it and is therefore the deployment root. Nothing else drops a component: an unrenderable one is an error.
 //
 // It fails rather than emitting something it cannot render correctly: a component the API returned unresolved, an unusable destination namespace (see resolveNamespace), the same component deployed twice to one environment with conflicting configuration, or a claimed component live at more than one version (see claimedVersionConflict). All follow the rule the rest of the generator keeps: a wrong Application is worse than no answer, because a wrong answer deploys.
 func Versions(cfg Config, versions ...*sbom.Version) ([]Param, []Notice, error) {
@@ -112,6 +112,11 @@ func Versions(cfg Config, versions ...*sbom.Version) ([]Param, []Notice, error) 
 	var candidates []sbom.Component
 	for _, v := range versions {
 		if v == nil {
+			continue
+		}
+		// The platform under the environment (operating system, Kubernetes, runtime, hosts) is recorded in ArtefactFlow beside the applications, but Argo CD deploys none of it. Left out whole, and said so once.
+		if v.IsPlatform() {
+			notices = append(notices, Notice{Name: v.SubjectName(), Reason: ReasonPlatformSBOM, Detail: fmt.Sprintf("%d component(s) not rendered", len(v.Components)), Excluded: true})
 			continue
 		}
 		for _, c := range v.Components {

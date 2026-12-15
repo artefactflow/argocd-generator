@@ -6,7 +6,32 @@ type Version struct {
 	BOMFormat   string      `json:"bomFormat"`
 	SpecVersion string      `json:"specVersion"`
 	Version     string      `json:"version"`
+	Metadata    *Metadata   `json:"metadata"`
 	Components  []Component `json:"components"`
+}
+
+// Metadata is the part of the CycloneDX metadata block the generator reads: the BOM's subject.
+type Metadata struct {
+	Component *MetadataComponent `json:"component"`
+}
+
+// MetadataComponent is the BOM's primary component, the thing the SBOM describes.
+type MetadataComponent struct {
+	Type string `json:"type"`
+	Name string `json:"name"`
+}
+
+// IsPlatform reports whether the SBOM describes a platform: what an environment runs on (an operating system, Kubernetes, a container runtime, hosts) rather than a release to deploy. ArtefactFlow marks it with the CycloneDX type `platform` on the BOM's subject.
+func (v *Version) IsPlatform() bool {
+	return v != nil && v.Metadata != nil && v.Metadata.Component != nil && v.Metadata.Component.Type == "platform"
+}
+
+// SubjectName is the name of the BOM's subject, or "" when the document does not state one.
+func (v *Version) SubjectName() string {
+	if v == nil || v.Metadata == nil || v.Metadata.Component == nil {
+		return ""
+	}
+	return v.Metadata.Component.Name
 }
 
 // Component is a single deployable/inventory entry. Every field is resolved from the artefact catalog upstream; Properties and ExternalReferences carry the merged artefact+version metadata (version wins on key conflict).

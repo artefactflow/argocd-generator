@@ -175,6 +175,26 @@ networkPolicy:
   # you can; an empty list allows egress on 443 to anywhere.
   apiEgressCIDRs: []
 
+# Report to ArtefactFlow what the generated Applications actually run: every
+# interval, for each Application of the ApplicationSets below, its images and its
+# sync and health status. ArtefactFlow confirms the recorded deployment, records
+# a version running with none recorded, and raises drift when they disagree.
+#
+# When enabled the plugin reads Applications from the Kubernetes API, so the
+# chart mounts the service-account token and grants it get and list on
+# applications.argoproj.io in the release namespace (nothing else), and the
+# service account in ArtefactFlow needs the `observe` permission on each
+# environment.
+observe:
+  enabled: false
+  # How often to report (a Go duration). Keep it well under the smallest
+  # "not seen" threshold you set on an environment in ArtefactFlow.
+  interval: 5m
+  # Egress to the Kubernetes API server. Narrow it to the API server's
+  # addresses where you can; an empty list allows the port below to anywhere.
+  apiServerEgressCIDRs: []
+  apiServerPort: 6443
+
 # ApplicationSets to create, one per environment (or per environment+SBOM).
 # Every field is passed to Argo CD as written; see deploy/applicationset.yaml
 # for the annotated original.

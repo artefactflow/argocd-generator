@@ -10,11 +10,14 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/artefactflow/argocd-generator/internal/afclient"
 	"github.com/artefactflow/argocd-generator/internal/generate"
+	"github.com/artefactflow/argocd-generator/internal/observe"
 	"github.com/artefactflow/argocd-generator/internal/render"
 	"github.com/artefactflow/argocd-generator/internal/sbom"
 	"github.com/artefactflow/argocd-generator/internal/server"
@@ -59,6 +62,8 @@ func runServe(args []string) error {
 	noFold := fs.Bool("no-fold", false, "render a component claimed by another (see --claim-property) as its own Application instead of folding it into the claimer")
 	claimProperty := fs.String("claim-property", os.Getenv("ARGOCD_CLAIM_PROPERTY"), "property by which a component names what it deploys (default \"deploys-image\")")
 	deployUnconfigured := fs.Bool("deploy-unconfigured", false, "render components that carry no argocd_* property at all, instead of treating them as inventory")
+	observeSets := fs.String("observe-applicationsets", os.Getenv("ARGOCD_OBSERVE_APPLICATIONSETS"), "report what the Applications of these ApplicationSets run, as name=environment pairs separated by commas (env ARGOCD_OBSERVE_APPLICATIONSETS)")
+	observeInterval := fs.Duration("observe-interval", envDuration("ARGOCD_OBSERVE_INTERVAL", 5*time.Minute), "how often to report what the observed Applications run (env ARGOCD_OBSERVE_INTERVAL)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -97,6 +102,25 @@ func runServe(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// Observing is optional: it reads the cluster's Applications, which the plugin alone does not need.
+	if strings.TrimSpace(*observeSets) != "" {
+		sets, err := observe.ParseApplicationSets(*observeSets)
+		if err != nil {
+			return fmt.Errorf("--observe-applicationsets: %w", err)
+		}
+		lister, err := observe.InClusterLister(os.Getenv("POD_NAMESPACE"))
+		if err != nil {
+			return fmt.Errorf("observing Applications: %w", err)
+		}
+		observer, err := observe.New(lister, client, observe.Config{ApplicationSets: sets, Interval: *observeInterval, Version: version, Logger: logger})
+		if err != nil {
+			return err
+		}
+		go observer.Run(ctx)
+		logger.Info("observing Applications", "applicationsets", len(sets), "interval", observeInterval.String())
+	}
+
 	logger.Info("starting argocd-generator", "version", version)
 	return srv.ListenAndServe(ctx, *addr)
 }
@@ -247,12 +271,28 @@ func apiClient(apiURL, clientID string) (*afclient.Client, error) {
 	return afclient.New(apiURL, clientID, clientSecret)
 }
 
+// envDuration reads a duration from the environment ("5m", or a number of seconds), falling back to def.
+func envDuration(name string, def time.Duration) time.Duration {
+	v := strings.TrimSpace(os.Getenv(name))
+	if v == "" {
+		return def
+	}
+	if d, err := time.ParseDuration(v); err == nil {
+		return d
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		return time.Duration(secs) * time.Second
+	}
+	return def
+}
+
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage:")
 	fmt.Fprintln(os.Stderr, "  argocd-gen generate --sbom-file <path>")
 	fmt.Fprintln(os.Stderr, "  argocd-gen generate --environment <slug|id>       [--api-url URL] [--client-id ID]")
 	fmt.Fprintln(os.Stderr, "  argocd-gen generate --sbom <name> --version <ver> [--api-url URL] [--client-id ID]")
 	fmt.Fprintln(os.Stderr, "  argocd-gen serve [--addr :4355] [--api-url URL] [--client-id ID] [--allow-empty]")
+	fmt.Fprintln(os.Stderr, "                   [--observe-applicationsets name=env,...] [--observe-interval 5m]")
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "  argocd-gen version")
 	fmt.Fprintln(os.Stderr, "")
@@ -266,5 +306,6 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "env: ARTEFACTFLOW_API_URL, ARTEFACTFLOW_CLIENT_ID, ARTEFACTFLOW_CLIENT_SECRET,")
 	fmt.Fprintln(os.Stderr, "     ARGOCD_DEFAULT_NAMESPACE, ARGOCD_COMPONENT_TYPES, ARGOCD_CLAIM_PROPERTY,")
-	fmt.Fprintln(os.Stderr, "     ARGOCD_PLUGIN_TOKEN (serve)")
+	fmt.Fprintln(os.Stderr, "     ARGOCD_PLUGIN_TOKEN, ARGOCD_OBSERVE_APPLICATIONSETS, ARGOCD_OBSERVE_INTERVAL,")
+	fmt.Fprintln(os.Stderr, "     POD_NAMESPACE (serve)")
 }

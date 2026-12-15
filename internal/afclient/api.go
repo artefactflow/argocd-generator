@@ -2,7 +2,9 @@ package afclient
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 
@@ -105,4 +107,34 @@ func (c *Client) GetSBOMVersion(ctx context.Context, sbomName, versionValue stri
 		return nil, fmt.Errorf("parse sbom version %s@%s: %w", sbomName, versionValue, err)
 	}
 	return v, nil
+}
+
+// Observation is a report of what one workload in an environment runs: the images of an Argo CD Application, with its sync and health status. ArtefactFlow compares it with the deployments recorded in the environment, confirms them, records a version running with none recorded, and raises drift when they disagree.
+type Observation struct {
+	Producer     ObservationProducer `json:"producer"`
+	Application  string              `json:"application,omitempty"`
+	SyncStatus   string              `json:"sync_status,omitempty"`
+	HealthStatus string              `json:"health_status,omitempty"`
+	Images       []string            `json:"images"`
+}
+
+// ObservationProducer names the tool that made an observation.
+type ObservationProducer struct {
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+}
+
+// ReportObservation sends one observation of the environment environmentID. The service account needs the observe permission on that environment.
+func (c *Client) ReportObservation(ctx context.Context, environmentID string, o Observation) error {
+	if !IsResourceID(environmentID) {
+		return fmt.Errorf("environment id %q is not a resource id", environmentID)
+	}
+	body, err := json.Marshal(o)
+	if err != nil {
+		return fmt.Errorf("encode observation: %w", err)
+	}
+	if _, err := c.doRaw(ctx, http.MethodPost, c.baseURL+"/v1/environments/"+url.PathEscape(environmentID)+"/deployment-observations", body); err != nil {
+		return fmt.Errorf("report observation: %w", err)
+	}
+	return nil
 }
